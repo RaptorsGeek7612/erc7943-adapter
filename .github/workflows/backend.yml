@@ -72,10 +72,10 @@ jobs:
   slither:
     name: Analyse statique (Slither)
     runs-on: ubuntu-latest
-    # Informationnel : les findings sont deja tries a la main dans AUDIT.md.
-    # Un nouveau finding introduit par un futur changement doit d'abord etre
-    # trie manuellement avant de rendre ce job bloquant pour ce fichier-la.
-    continue-on-error: true
+    # Bloquant depuis le 13/12/2026 (D11) : les 2 findings acceptes sont
+    # exemptes ligne a ligne dans le code et documentes dans AUDIT.md.
+    # Tout nouveau finding fait echouer la CI : le corriger, ou l'exempter
+    # avec une justification dans AUDIT.md apres un tri manuel.
     steps:
       - uses: actions/checkout@v4
 
@@ -90,7 +90,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install Slither
-        run: pip install slither-analyzer
+        run: pip install slither-analyzer==0.11.6 # version fixee (D12), a monter volontairement
 
       - name: Slither (adaptateur uniquement)
         run: slither contracts/adapters/ERC7943Adapter.sol --compile-force-framework solc
