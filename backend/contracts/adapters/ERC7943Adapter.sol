@@ -52,12 +52,15 @@ interface IComplianceMinimal {
  *
  *   ÉCRITURE  `forcedTransfer` et `setFrozenTokens` exigent deux conditions :
  *             l'appelant doit être agent du token (`token.isAgent`), et CET
- *             adaptateur doit lui-même porter le rôle d'agent sur le token. La
- *             liste des agents du token reste la seule source de vérité :
- *             retirer un agent sur le token lui coupe aussitôt l'adaptateur.
- *             Tant que l'adaptateur n'a pas le rôle, les écritures revert.
- *             C'est volontaire : un adaptateur qui échoue silencieusement sur
- *             une saisie ordonnée par un juge serait pire qu'inutile.
+ *             adaptateur doit lui-même porter le rôle d'agent sur le token.
+ *             Donner ce rôle à un contrat est une décision de gouvernance
+ *             lourde : c'est déplacer la confiance vers le contrôle d'accès
+ *             de ce contrat. La liste des agents du token reste la seule
+ *             source de vérité : retirer un agent sur le token lui coupe
+ *             aussitôt l'adaptateur. Tant que l'adaptateur n'a pas le rôle,
+ *             les écritures revert. C'est volontaire : un adaptateur qui
+ *             échoue silencieusement sur une saisie ordonnée par un juge
+ *             serait pire qu'inutile.
  *
  * @dev Divergences assumées avec le standard.
  *
