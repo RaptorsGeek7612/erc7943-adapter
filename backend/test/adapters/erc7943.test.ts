@@ -18,6 +18,12 @@ describe('ERC7943Adapter', () => {
     return { ...context, adapter };
   }
 
+  async function withAgent() {
+    const ctx = await setup();
+    await ctx.suite.token.connect(ctx.accounts.deployer).addAgent(ctx.adapter.address);
+    return ctx;
+  }
+
   describe('lecture déléguée', () => {
     it('autorise un transfert entre deux porteurs vérifiés', async () => {
       const { adapter, accounts } = await setup();
@@ -88,28 +94,28 @@ describe('ERC7943Adapter', () => {
     it('revert sur forcedTransfer tant que le rôle n\'est pas accordé', async () => {
       const { adapter, accounts } = await setup();
       await expect(
-        adapter.forcedTransfer(accounts.aliceWallet.address, accounts.bobWallet.address, 0, 1),
-      ).to.be.reverted;
+        adapter
+          .connect(accounts.tokenAgent)
+          .forcedTransfer(accounts.aliceWallet.address, accounts.bobWallet.address, 0, 1),
+      ).to.be.revertedWith('AgentRole: caller does not have the Agent role');
     });
 
     it('revert sur setFrozenTokens tant que le rôle n\'est pas accordé', async () => {
       const { adapter, accounts } = await setup();
-      await expect(adapter.setFrozenTokens(accounts.aliceWallet.address, 0, 100)).to.be.reverted;
+      await expect(
+        adapter.connect(accounts.tokenAgent).setFrozenTokens(accounts.aliceWallet.address, 0, 100),
+      ).to.be.revertedWith('AgentRole: caller does not have the Agent role');
     });
   });
 
   describe('écriture avec le rôle d\'agent', () => {
-    async function withAgent() {
-      const ctx = await setup();
-      await ctx.suite.token.connect(ctx.accounts.deployer).addAgent(ctx.adapter.address);
-      return ctx;
-    }
-
     it('exécute un transfert forcé et émet ForcedTransfer', async () => {
       const { adapter, accounts, suite } = await withAgent();
       const before = await suite.token.balanceOf(accounts.bobWallet.address);
       await expect(
-        adapter.forcedTransfer(accounts.aliceWallet.address, accounts.bobWallet.address, 0, 50),
+        adapter
+          .connect(accounts.tokenAgent)
+          .forcedTransfer(accounts.aliceWallet.address, accounts.bobWallet.address, 0, 50),
       )
         .to.emit(adapter, 'ForcedTransfer')
         .withArgs(accounts.aliceWallet.address, accounts.bobWallet.address, 0, 50);
@@ -125,32 +131,81 @@ describe('ERC7943Adapter', () => {
       const { adapter, accounts, suite } = await withAgent();
       const alice = accounts.aliceWallet.address;
 
-      await adapter.setFrozenTokens(alice, 0, 100);
+      await adapter.connect(accounts.tokenAgent).setFrozenTokens(alice, 0, 100);
       expect(await suite.token.getFrozenTokens(alice)).to.equal(100);
 
       // Vers le haut : gel incrémental de 150.
-      await adapter.setFrozenTokens(alice, 0, 250);
+      await adapter.connect(accounts.tokenAgent).setFrozenTokens(alice, 0, 250);
       expect(await suite.token.getFrozenTokens(alice)).to.equal(250);
 
       // Vers le bas : dégel incrémental de 200.
-      await adapter.setFrozenTokens(alice, 0, 50);
+      await adapter.connect(accounts.tokenAgent).setFrozenTokens(alice, 0, 50);
       expect(await suite.token.getFrozenTokens(alice)).to.equal(50);
 
       // Valeur identique : aucun appel, aucun effet.
-      await adapter.setFrozenTokens(alice, 0, 50);
+      await adapter.connect(accounts.tokenAgent).setFrozenTokens(alice, 0, 50);
       expect(await suite.token.getFrozenTokens(alice)).to.equal(50);
 
       // Retour à zéro.
-      await adapter.setFrozenTokens(alice, 0, 0);
+      await adapter.connect(accounts.tokenAgent).setFrozenTokens(alice, 0, 0);
       expect(await suite.token.getFrozenTokens(alice)).to.equal(0);
     });
 
     it('émet Frozen avec la quantité cible, pas le delta', async () => {
       const { adapter, accounts } = await withAgent();
-      await adapter.setFrozenTokens(accounts.aliceWallet.address, 0, 100);
-      await expect(adapter.setFrozenTokens(accounts.aliceWallet.address, 0, 300))
+      await adapter.connect(accounts.tokenAgent).setFrozenTokens(accounts.aliceWallet.address, 0, 100);
+      await expect(adapter.connect(accounts.tokenAgent).setFrozenTokens(accounts.aliceWallet.address, 0, 300))
         .to.emit(adapter, 'Frozen')
         .withArgs(accounts.aliceWallet.address, 0, 300);
+    });
+  });
+
+  describe('contrôle de l\'appelant', () => {
+    it('refuse forcedTransfer à un tiers', async () => {
+      const { adapter, accounts, suite } = await withAgent();
+      const alice = accounts.aliceWallet.address;
+      const bob = accounts.bobWallet.address;
+
+      await expect(adapter.connect(accounts.anotherWallet).forcedTransfer(alice, bob, 0, 50))
+        .to.be.revertedWithCustomError(adapter, 'CallerNotTokenAgent')
+        .withArgs(accounts.anotherWallet.address);
+      expect(await suite.token.balanceOf(alice)).to.equal(1000);
+      expect(await suite.token.balanceOf(bob)).to.equal(500);
+    });
+
+    it('refuse setFrozenTokens à un tiers', async () => {
+      const { adapter, accounts, suite } = await withAgent();
+      const alice = accounts.aliceWallet.address;
+
+      await expect(adapter.connect(accounts.anotherWallet).setFrozenTokens(alice, 0, 100))
+        .to.be.revertedWithCustomError(adapter, 'CallerNotTokenAgent')
+        .withArgs(accounts.anotherWallet.address);
+      expect(await suite.token.getFrozenTokens(alice)).to.equal(0);
+    });
+
+    it('le propriétaire du token n\'est pas agent pour autant', async () => {
+      const { adapter, accounts, suite } = await withAgent();
+      const alice = accounts.aliceWallet.address;
+
+      await expect(adapter.connect(accounts.deployer).setFrozenTokens(alice, 0, 100))
+        .to.be.revertedWithCustomError(adapter, 'CallerNotTokenAgent')
+        .withArgs(accounts.deployer.address);
+      expect(await suite.token.getFrozenTokens(alice)).to.equal(0);
+    });
+
+    it('un agent retiré du token perd aussitôt l\'accès', async () => {
+      const { adapter, accounts, suite } = await withAgent();
+      const alice = accounts.aliceWallet.address;
+
+      await adapter.connect(accounts.tokenAgent).setFrozenTokens(alice, 0, 100);
+      expect(await suite.token.getFrozenTokens(alice)).to.equal(100);
+
+      await suite.token.connect(accounts.deployer).removeAgent(accounts.tokenAgent.address);
+
+      await expect(adapter.connect(accounts.tokenAgent).setFrozenTokens(alice, 0, 200))
+        .to.be.revertedWithCustomError(adapter, 'CallerNotTokenAgent')
+        .withArgs(accounts.tokenAgent.address);
+      expect(await suite.token.getFrozenTokens(alice)).to.equal(100);
     });
   });
 
