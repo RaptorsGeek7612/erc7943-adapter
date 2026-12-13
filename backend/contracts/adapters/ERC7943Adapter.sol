@@ -18,6 +18,7 @@ interface IERC3643Minimal {
     function forcedTransfer(address from, address to, uint256 amount) external returns (bool);
     function freezePartialTokens(address account, uint256 amount) external;
     function unfreezePartialTokens(address account, uint256 amount) external;
+    function isAgent(address agent) external view returns (bool);
 }
 
 interface IIdentityRegistryMinimal {
@@ -49,14 +50,14 @@ interface IComplianceMinimal {
  *             sa compliance. Aucun état dupliqué, donc aucune divergence
  *             possible entre l'adaptateur et la vérité on-chain.
  *
- *   ÉCRITURE  `forcedTransfer` et `setFrozenTokens` nécessitent que CET
- *             adaptateur porte le rôle d'agent sur le token. C'est une
- *             décision de gouvernance lourde : donner le rôle d'agent à un
- *             contrat, c'est déplacer la confiance vers le contrôle d'accès
- *             de ce contrat.
- *             Tant que le rôle n'est pas accordé, les écritures revert. C'est
- *             volontaire : un adaptateur qui échoue silencieusement sur une
- *             saisie ordonnée par un juge serait pire qu'inutile.
+ *   ÉCRITURE  `forcedTransfer` et `setFrozenTokens` exigent deux conditions :
+ *             l'appelant doit être agent du token (`token.isAgent`), et CET
+ *             adaptateur doit lui-même porter le rôle d'agent sur le token. La
+ *             liste des agents du token reste la seule source de vérité :
+ *             retirer un agent sur le token lui coupe aussitôt l'adaptateur.
+ *             Tant que l'adaptateur n'a pas le rôle, les écritures revert.
+ *             C'est volontaire : un adaptateur qui échoue silencieusement sur
+ *             une saisie ordonnée par un juge serait pire qu'inutile.
  *
  * @dev Divergences assumées avec le standard.
  *
@@ -80,6 +81,7 @@ contract ERC7943Adapter is IERC7943, IERC165 {
 
     error UnsupportedTokenId(uint256 tokenId);
     error ForcedTransferFailed();
+    error CallerNotTokenAgent(address caller);
 
     constructor(address _token) {
         token = IERC3643Minimal(_token);
@@ -87,6 +89,11 @@ contract ERC7943Adapter is IERC7943, IERC165 {
 
     modifier fungibleOnly(uint256 tokenId) {
         if (tokenId != 0) revert UnsupportedTokenId(tokenId);
+        _;
+    }
+
+    modifier onlyTokenAgent() {
+        if (!token.isAgent(msg.sender)) revert CallerNotTokenAgent(msg.sender);
         _;
     }
 
@@ -159,13 +166,13 @@ contract ERC7943Adapter is IERC7943, IERC165 {
     /**
      * @inheritdoc IERC7943
      * @dev Traduit une quantité cible en gel ou dégel incrémental.
-     *      Le contrôle d'accès est délibérément absent ici : il vit dans le
-     *      rôle d'agent du token. Ajouter une seconde couche de rôles dans
-     *      l'adaptateur créerait deux sources de vérité sur qui peut geler.
+     *      Réservé aux agents du token (onlyTokenAgent) : le token ne voit que
+     *      l'adaptateur comme appelant, c'est donc ici que l'on vérifie qui agit.
      */
     function setFrozenTokens(address user, uint256 tokenId, uint256 amount)
         external
         fungibleOnly(tokenId)
+        onlyTokenAgent
     {
         uint256 current = token.getFrozenTokens(user);
         if (amount > current) {
@@ -177,7 +184,8 @@ contract ERC7943Adapter is IERC7943, IERC165 {
     }
 
     /// @inheritdoc IERC7943
-    /// @dev Le retour est verifie explicitement : IERC3643Minimal ne garantit
+    /// @dev Réservé aux agents du token (onlyTokenAgent).
+    ///      Le retour est verifie explicitement : IERC3643Minimal ne garantit
     ///      pas un revert sur echec (T-REX le fait, mais l'interface cible
     ///      generiquement tout token ERC-3643). Emettre ForcedTransfer alors
     ///      que le transfert sous-jacent a echoue serait le silencieux-mais-faux
@@ -185,6 +193,7 @@ contract ERC7943Adapter is IERC7943, IERC165 {
     function forcedTransfer(address from, address to, uint256 tokenId, uint256 amount)
         external
         fungibleOnly(tokenId)
+        onlyTokenAgent
     {
         if (!token.forcedTransfer(from, to, amount)) revert ForcedTransferFailed();
         emit ForcedTransfer(from, to, 0, amount);

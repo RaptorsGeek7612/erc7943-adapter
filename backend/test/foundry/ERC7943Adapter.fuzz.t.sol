@@ -5,7 +5,7 @@ import {Test} from "forge-std/Test.sol";
 import {ERC7943Adapter} from "../../contracts/adapters/ERC7943Adapter.sol";
 import {MockERC3643} from "./mocks/MockERC3643.sol";
 
-/// @dev Complement Layer 2 (fuzzing) aux 15 tests deterministes de
+/// @dev Complement Layer 2 (fuzzing) aux 19 tests deterministes de
 ///      test/adapters/erc7943.test.ts (qui restent la reference, contre un
 ///      vrai token T-REX). Ici on isole la logique PROPRE de l'adaptateur
 ///      avec un mock controlable, pour explorer des combinaisons de valeurs
@@ -23,6 +23,7 @@ contract ERC7943AdapterFuzzTest is Test {
         adapter = new ERC7943Adapter(address(token));
         token.setVerified(alice, true);
         token.setVerified(bob, true);
+        token.setAgent(address(this), true);
     }
 
     /// @dev canSend ne doit jamais reverter par underflow (balance/frozen a
@@ -127,6 +128,20 @@ contract ERC7943AdapterFuzzTest is Test {
         token.setForcedTransferReturn(false);
 
         vm.expectRevert(abi.encodeWithSignature("ForcedTransferFailed()"));
+        adapter.forcedTransfer(alice, bob, 0, amount);
+    }
+
+    /// @dev Seul un agent du token peut ecrire : tout autre appelant doit
+    ///      reverter avec CallerNotTokenAgent, sur les deux ecritures.
+    function testFuzz_writes_revertForNonAgentCaller(address caller, uint256 amount) public {
+        vm.assume(caller != address(this));
+
+        vm.prank(caller);
+        vm.expectRevert(abi.encodeWithSignature("CallerNotTokenAgent(address)", caller));
+        adapter.setFrozenTokens(alice, 0, amount);
+
+        vm.prank(caller);
+        vm.expectRevert(abi.encodeWithSignature("CallerNotTokenAgent(address)", caller));
         adapter.forcedTransfer(alice, bob, 0, amount);
     }
 }

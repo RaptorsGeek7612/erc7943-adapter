@@ -11,6 +11,7 @@ contract MockERC3643 {
     mapping(address => uint256) public getFrozenTokens;
     mapping(address => bool) public isFrozen;
     mapping(address => bool) public verified;
+    mapping(address => bool) public isAgent;
     bool public paused;
 
     address public identityRegistry;
@@ -38,6 +39,10 @@ contract MockERC3643 {
 
     function setVerified(address user, bool value) external {
         verified[user] = value;
+    }
+
+    function setAgent(address user, bool value) external {
+        isAgent[user] = value;
     }
 
     function setPaused(bool value) external {
