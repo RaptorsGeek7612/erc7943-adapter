@@ -124,8 +124,12 @@ que :
   l'adaptateur).
 - Les deux lignes sont exemptees une par une dans le code
   (`// slither-disable-next-line reentrancy-events` juste avant chaque
-  `emit`). Toute nouvelle instance, ailleurs dans le contrat, fera de
-  nouveau echouer le job Slither.
+  `emit`). Une nouvelle instance dans une autre fonction fera de nouveau
+  echouer le job Slither. Attention : Slither regroupe les evenements
+  d'une meme fonction en un seul resultat, donc un nouvel appel externe
+  ou un nouvel `emit` ajoute dans `setFrozenTokens` ou `forcedTransfer`
+  serait masque par l'exemption : toute modification de ces deux
+  fonctions doit etre relue a la main au regard de ce finding.
 
 ### Erreurs `ERC7943Cannot*` declarees mais non levees (Aderyn `L-1`, 4 instances restantes)
 
