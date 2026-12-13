@@ -13,6 +13,8 @@ audite separement (voir `backend/README.TREX.md`).
 
 Date : 2026-09-19. Commit : voir `git log -1 -- contracts/adapters/`.
 
+Mise a jour : 2026-12-13 (T2 : controle de l'appelant sur les ecritures, voir le finding 6).
+
 ## Outils executes
 
 | Outil | Type | Resultat |
@@ -21,7 +23,7 @@ Date : 2026-09-19. Commit : voir `git log -1 -- contracts/adapters/`.
 | [Aderyn](https://github.com/Cyfrin/aderyn) 0.6.8 | Analyse statique (AST, Rust) | 2 findings → 2 corriges |
 | [Semgrep](https://semgrep.dev) `p/smart-contracts` | Pattern-matching (post-mortems DeFi) | 0 finding de securite, 3 notes de gas |
 | `forge lint` (Foundry) | Analyse statique (style/securite) | 0 a `high`/`med`, 7 notes de style |
-| Foundry fuzzing (natif) | Property-based testing | 7 proprietes, 256 runs chacune, 0 echec |
+| Foundry fuzzing (natif) | Property-based testing | 8 proprietes, 256 runs chacune, 0 echec |
 | Certora, Halmos, Gambit | Formel / symbolique / mutation | Non executes — voir §Limites |
 
 ## Findings reels, corriges
@@ -58,7 +60,7 @@ Couvert par un test de fuzzing dedie
 Code mort : le controle d'acces reel se fait naturellement quand
 l'adaptateur appelle `token.freezePartialTokens`/`forcedTransfer`, qui
 revert eux-memes via le modifier `onlyAgent` du token si le role manque.
-Cette erreur locale n'etait jamais utilisee. Supprimee.
+Cette erreur locale n'etait jamais utilisee. Supprimee. Depuis T2 (13/12/2026), l'adaptateur verifie aussi l'appelant et leve sa propre erreur `CallerNotTokenAgent` : voir le finding 6.
 
 ### 3. `getFrozenTokens` visibilite `public` au lieu d'`external` (Aderyn `L-2`)
 
@@ -82,6 +84,24 @@ reste du contrat utilise deja des erreurs personnalisees
 (`UnsupportedTokenId`) ; corrige par coherence et pour le gas (`revert
 ForcedTransferFailed()`).
 
+### 6. Ecritures ouvertes a tout appelant (revue manuelle, corrige le 13/12/2026)
+
+**Avant** : `setFrozenTokens` et `forcedTransfer` ne verifiaient pas qui
+les appelait. Des que l'adaptateur recevait le role d'agent sur le token,
+n'importe quelle adresse pouvait, a travers lui, geler des jetons ou
+forcer un transfert : le token ne voit que l'adaptateur comme appelant.
+
+**Apres** : un modificateur `onlyTokenAgent` exige que l'appelant soit
+lui-meme agent du token (`token.isAgent(msg.sender)`), sinon
+`CallerNotTokenAgent(appelant)`. La liste des agents du token reste la
+seule source de verite : retirer un agent sur le token lui coupe aussitot
+l'adaptateur.
+
+Couvert par 4 tests contre un vrai token T-REX (tiers refuse sur chaque
+ecriture, proprietaire non agent refuse, agent retire refuse) et par un
+test de fuzzing (`testFuzz_writes_revertForNonAgentCaller`, 256 runs).
+Chacun de ces tests echoue sur l'ancien code.
+
 ## Findings acceptes (documentes, non corriges)
 
 ### Reentrancy-events (Slither, 2 instances)
@@ -93,14 +113,23 @@ que :
 
 - L'adaptateur ne detient **aucun etat mutable** (seul `token` est
   immutable) : il n'y a rien a corrompre par reentrance cote adaptateur.
-- Ces fonctions n'ont **aucun controle d'acces propre** a contourner — le
-  controle d'acces reel vit dans le role d'agent du token, verifie par le
-  token lui-meme a chaque appel entrant, reentrance ou non.
+- Le controle d'acces passe **avant** tout appel externe qui ecrit :
+  `onlyTokenAgent` lit `token.isAgent(msg.sender)`, un appel `view`
+  (STATICCALL, aucune ecriture possible), puis le token verifie a son
+  tour, a chaque appel entrant, que l'adaptateur porte le role d'agent.
 - `token` est immutable : il ne peut pas etre remplace apres deploiement
   par une adresse malveillante. Si le token sous-jacent lui-meme est
   compromis, c'est une rupture de confiance qui prexiste a l'adaptateur
   (meme risque que d'utiliser directement ce token sans passer par
   l'adaptateur).
+- Les deux lignes sont exemptees une par une dans le code
+  (`// slither-disable-next-line reentrancy-events` juste avant chaque
+  `emit`). Une nouvelle instance dans une autre fonction fera de nouveau
+  echouer le job Slither. Attention : Slither regroupe les evenements
+  d'une meme fonction en un seul resultat, donc un nouvel appel externe
+  ou un nouvel `emit` ajoute dans `setFrozenTokens` ou `forcedTransfer`
+  serait masque par l'exemption : toute modification de ces deux
+  fonctions doit etre relue a la main au regard de ce finding.
 
 ### Erreurs `ERC7943Cannot*` declarees mais non levees (Aderyn `L-1`, 4 instances restantes)
 
@@ -130,7 +159,7 @@ Les retirer romprait cette garantie pour un gain nul.
 ## Layer 2 — Fuzzing (Foundry)
 
 `test/foundry/ERC7943Adapter.fuzz.t.sol` (mock `IERC3643Minimal`
-controlable, `test/foundry/mocks/MockERC3643.sol`) — complement aux 15
+controlable, `test/foundry/mocks/MockERC3643.sol`) — complement aux 19
 tests deterministes de `test/adapters/erc7943.test.ts` (qui restent la
 reference, executes contre un **vrai** token T-REX). Le fuzzing explore
 des combinaisons de valeurs (bornes de `uint256`, sequences aleatoires)
@@ -145,6 +174,7 @@ qu'une fixture fixe ne couvre pas :
 | Tout `tokenId != 0` revert sur les 6 fonctions (lecture + ecriture) | 256 | ✅ |
 | `getFrozenTokens` renvoie le solde entier si l'adresse est totalement gelee | 256 | ✅ |
 | `forcedTransfer` revert si le token sous-jacent renvoie `false` (regression du finding n1) | 256 | ✅ |
+| Seul un agent du token peut ecrire : tout autre appelant revert avec `CallerNotTokenAgent` sur `setFrozenTokens` et `forcedTransfer` | 256 | ✅ |
 
 ```bash
 forge test --match-path "test/foundry/*"
@@ -173,6 +203,12 @@ forge test --match-path "test/foundry/*"
   (Hacken, voir `backend/README.TREX.md`) date de la version 4.x du
   depot Tokeny ; toute modification locale de ces fichiers sortirait du
   perimetre couvert par cet audit-la.
+- **Restrictions par agent de T-REX non refletees.** `onlyTokenAgent`
+  s'appuie sur `isAgent`, qui dit seulement si une adresse est agent.
+  Selon la version de T-REX, un token peut restreindre ce que chaque
+  agent a le droit de faire ; a travers l'adaptateur, tout agent obtient
+  le gel et le transfert force. A verifier sur la version deployee avant
+  tout usage reel.
 
 ## Recommandation
 

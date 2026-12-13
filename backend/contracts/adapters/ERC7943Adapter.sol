@@ -183,6 +183,9 @@ contract ERC7943Adapter is IERC7943, IERC165 {
         } else if (amount < current) {
             token.unfreezePartialTokens(user, current - amount);
         }
+        // Evenement emis apres l'appel au token : resultat Slither
+        // reentrancy-events trie et accepte, voir AUDIT.md (Findings acceptes).
+        // slither-disable-next-line reentrancy-events
         emit Frozen(user, 0, amount);
     }
 
@@ -199,6 +202,9 @@ contract ERC7943Adapter is IERC7943, IERC165 {
         onlyTokenAgent
     {
         if (!token.forcedTransfer(from, to, amount)) revert ForcedTransferFailed();
+        // Evenement emis apres l'appel au token : resultat Slither
+        // reentrancy-events trie et accepte, voir AUDIT.md (Findings acceptes).
+        // slither-disable-next-line reentrancy-events
         emit ForcedTransfer(from, to, 0, amount);
     }
 
