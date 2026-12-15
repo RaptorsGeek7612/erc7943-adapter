@@ -20,6 +20,9 @@ fuzzing Foundry ont ete relances sur ce code. **Aderyn, Semgrep et `forge lint` 
 ete** : leurs resultats ci-dessous datent de la version du 2026-09-19. Les extraits de code
 des findings 1 a 5 montrent aussi l'interface de l'epoque, avec `tokenId`.
 
+Mise a jour : 2026-12-15 (T4 : couverture de l'adaptateur mesuree et controlee en CI, voir
+« Couverture »). Deux tests ajoutes : 33 tests contre le vrai token. Aucun changement du contrat.
+
 ## Outils executes
 
 | Outil | Type | Resultat |
@@ -179,7 +182,7 @@ l'interface finale d'ERC-7943.
 ## Layer 2 — Fuzzing (Foundry)
 
 `test/foundry/ERC7943Adapter.fuzz.t.sol` (mock `IERC3643Minimal`
-controlable, `test/foundry/mocks/MockERC3643.sol`) — complement aux 31
+controlable, `test/foundry/mocks/MockERC3643.sol`) — complement aux 33
 tests deterministes de `test/adapters/erc7943.test.ts` (qui restent la
 reference, executes contre un **vrai** token T-REX). Le fuzzing explore
 des combinaisons de valeurs (bornes de `uint256`, sequences aleatoires)
@@ -200,6 +203,37 @@ qu'une fixture fixe ne couvre pas :
 ```bash
 forge test --match-path "test/foundry/*"
 ```
+
+## Couverture
+
+`pnpm run coverage:adapter` mesure `contracts/adapters/` seul, avec les 33 tests
+contre le vrai token T-REX, puis `scripts/check-adapter-coverage.js` compare le
+rapport a un nombre maximal de trous admis (lignes, instructions, branches,
+fonctions). La CI echoue si ce nombre est depasse.
+
+Mesure du 2026-12-15 : 50 lignes sur 51, 55 instructions sur 57, 46 branches
+sur 48, 13 fonctions sur 13.
+
+Trous admis, tous testes dans Foundry contre le mock :
+
+- `forcedTransfer` dont le token renvoie `false` (1 branche) : impossible avec
+  T-REX, qui revert toujours.
+- Compliance sans code (1 branche, 1 instruction) : impossible avec T-REX,
+  `setCompliance` appelle `bindToken` et echouerait.
+- Compliance qui echoue (1 ligne, 1 instruction) : possible avec une compliance
+  sur mesure, mais aucun contrat du depot ne permet de le provoquer simplement.
+
+Le controle compte les trous, il ne verifie pas lesquels : en combler un et en
+ouvrir un autre passerait. La liste des trous s'affiche dans le journal de la CI.
+
+Ce que la couverture ne prouve pas : qu'une ligne soit executee ne dit pas que
+le test verifie le bon resultat. Un test faux couvre autant qu'un test juste.
+Pour cette raison, dix modifications volontairement fautives du contrat ont
+aussi ete essayees a la main lors de T3 : les tests les ont toutes detectees.
+Ce controle-la n'est pas dans la CI.
+
+Foundry compte autrement (mock, autre instrumentation) : ne pas comparer ses
+pourcentages a ceux de Hardhat, ni les additionner.
 
 ## Limites de cet audit
 

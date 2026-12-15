@@ -24,6 +24,7 @@
     "build": "hardhat compile",
     "flatten": "node scripts/flatten.js",
     "coverage": "hardhat coverage",
+    "coverage:adapter": "hardhat coverage --testfiles test/adapters/erc7943.test.ts --solcoverjs ./.solcover.adapter.js && node scripts/check-adapter-coverage.js",
     "test": "hardhat test",
     "test:adapter": "hardhat test test/adapters/erc7943.test.ts",
     "lint:ts": "eslint \"test/**/*.ts\"",

@@ -99,6 +99,19 @@ pnpm run test:adapter
 `pnpm run test` execute toute la suite T-REX (plus lent) ; `pnpm run test:adapter`
 cible uniquement `test/adapters/erc7943.test.ts`.
 
+La couverture de l'adaptateur seul, mesuree par ces tests contre le vrai token,
+se controle avec :
+
+```bash
+pnpm run coverage:adapter
+```
+
+La commande echoue si le nombre de lignes, instructions, branches ou fonctions
+non couvertes depasse le maximum admis, ecrit en tete de
+`scripts/check-adapter-coverage.js` (chaque trou admis y est explique). La CI
+l'execute a chaque PR qui touche `backend/`. Chiffres et limites : voir
+« Couverture » dans [AUDIT.md](./AUDIT.md).
+
 ## Deploiement sur Sepolia
 
 ```bash
@@ -179,7 +192,7 @@ toutes les exigences de la norme sont tenues : voir « Divergences et limites »
 ## Etat
 
 - **Compile** avec solc 0.8.35 (adaptateur) contre le vrai depot T-REX en solc 0.8.17.
-- **31 tests passent** contre un vrai token T-REX, pas une doublure.
+- **33 tests passent** contre un vrai token T-REX, pas une doublure.
 - **9 proprietes de fuzzing passent** (256 runs chacune) contre un mock
   controlable — voir `test/foundry/`.
 - Couvert : lecture deleguee, pause, gel total et partiel, refus d'ecriture sans
