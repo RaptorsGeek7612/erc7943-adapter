@@ -294,8 +294,6 @@ describe('TREXFactory', () => {
             suite: { claimIssuerContract },
           } = await loadFixture(deployFullSuiteFixture);
 
-          const countryAllowModule = await ethers.deployContract('CountryAllowModule');
-
           const tx = await trexFactory.connect(deployer).deployTREXSuite(
             'salt',
             {
@@ -307,12 +305,8 @@ describe('TREXFactory', () => {
               ONCHAINID: ethers.constants.AddressZero,
               irAgents: [aliceWallet.address],
               tokenAgents: [bobWallet.address],
-              complianceModules: [countryAllowModule.address],
-              complianceSettings: [
-                new ethers.utils.Interface(['function batchAllowCountries(uint16[] calldata countries)']).encodeFunctionData('batchAllowCountries', [
-                  [42, 66],
-                ]),
-              ],
+              complianceModules: [],
+              complianceSettings: [],
             },
             {
               claimTopics: [ethers.utils.keccak256(ethers.utils.toUtf8Bytes('DEMO_TOPIC'))],

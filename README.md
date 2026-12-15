@@ -34,3 +34,13 @@ pnpm dev
 
 Voir le README de chaque dossier pour le detail (divergences assumees avec le
 brouillon ERC-7943, choix de compilateur, variables d'environnement).
+
+## Licences
+
+L'adaptateur (`backend/contracts/adapters/`) et les tests Foundry
+(`backend/test/foundry/`) sont sous MIT.
+Le reste de `backend/` est une copie modifiee de T-REX 4.1.6 (Tokeny), sous
+GPL v3 ou ulterieure (sauf `backend/lib/forge-std/`, sous MIT ou Apache-2.0) ;
+ses 11 modules de conformite portant une mention CC BY-NC ont ete retires.
+Aucune licence n'est encore choisie pour `frontend/` et `docs/`.
+Detail dans [LICENSE](./LICENSE) et [NOTICE](./NOTICE).

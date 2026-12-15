@@ -1,7 +1,7 @@
 import { loadFixture } from '@nomicfoundation/hardhat-network-helpers';
 import { expect } from 'chai';
 import { ethers } from 'hardhat';
-import { deployFullSuiteFixture, deploySuiteWithModularCompliancesFixture } from '../fixtures/deploy-full-suite.fixture';
+import { deployFullSuiteFixture } from '../fixtures/deploy-full-suite.fixture';
 
 describe('Token - Transfers', () => {
   describe('.approve()', () => {
@@ -128,21 +128,6 @@ describe('Token - Transfers', () => {
       });
     });
 
-    describe('when the transfer breaks compliance rules', () => {
-      it('should revert', async () => {
-        const {
-          suite: { token, compliance },
-          accounts: { aliceWallet, bobWallet },
-        } = await loadFixture(deploySuiteWithModularCompliancesFixture);
-
-        const complianceModuleA = await ethers.deployContract('CountryAllowModule');
-        await compliance.addModule(complianceModuleA.address);
-        await token.setCompliance(compliance.address);
-
-        await expect(token.connect(aliceWallet).transfer(bobWallet.address, 100)).to.be.revertedWith('Transfer not possible');
-      });
-    });
-
     describe('when the transfer is compliant', () => {
       it('should transfer tokens', async () => {
         const {
@@ -253,23 +238,6 @@ describe('Token - Transfers', () => {
       });
     });
 
-    describe('when the transfer breaks compliance rules', () => {
-      it('should revert', async () => {
-        const {
-          suite: { token, compliance },
-          accounts: { aliceWallet, bobWallet },
-        } = await loadFixture(deploySuiteWithModularCompliancesFixture);
-
-        const complianceModuleA = await ethers.deployContract('CountryAllowModule');
-        await compliance.addModule(complianceModuleA.address);
-        await token.setCompliance(compliance.address);
-
-        await expect(token.connect(aliceWallet).transferFrom(aliceWallet.address, bobWallet.address, 100)).to.be.revertedWith(
-          'Transfer not possible',
-        );
-      });
-    });
-
     describe('when the transfer is compliant', () => {
       it('should transfer tokens and reduce allowance of transferred value', async () => {
         const {
@@ -329,22 +297,6 @@ describe('Token - Transfers', () => {
       });
     });
 
-    describe('when the transfer breaks compliance rules', () => {
-      it('should still transfer tokens', async () => {
-        const {
-          suite: { token, compliance },
-          accounts: { aliceWallet, bobWallet, tokenAgent },
-        } = await loadFixture(deploySuiteWithModularCompliancesFixture);
-
-        const complianceModuleA = await ethers.deployContract('CountryAllowModule');
-        await compliance.addModule(complianceModuleA.address);
-        await token.setCompliance(compliance.address);
-
-        const tx = await token.connect(tokenAgent).forcedTransfer(aliceWallet.address, bobWallet.address, 100);
-        await expect(tx).to.emit(token, 'Transfer').withArgs(aliceWallet.address, bobWallet.address, 100);
-      });
-    });
-
     describe('when amount is greater than unfrozen balance', () => {
       it('should unfroze tokens', async () => {
         const {
@@ -383,21 +335,6 @@ describe('Token - Transfers', () => {
         } = await loadFixture(deployFullSuiteFixture);
 
         await expect(token.connect(tokenAgent).mint(anotherWallet.address, 100)).to.be.revertedWith('Identity is not verified.');
-      });
-    });
-
-    describe('when the mint breaks compliance rules', () => {
-      it('should revert', async () => {
-        const {
-          suite: { token, compliance },
-          accounts: { aliceWallet, tokenAgent },
-        } = await loadFixture(deploySuiteWithModularCompliancesFixture);
-
-        const complianceModuleA = await ethers.deployContract('CountryAllowModule');
-        await compliance.addModule(complianceModuleA.address);
-        await token.setCompliance(compliance.address);
-
-        await expect(token.connect(tokenAgent).mint(aliceWallet.address, 100)).to.be.revertedWith('Compliance not followed');
       });
     });
   });
