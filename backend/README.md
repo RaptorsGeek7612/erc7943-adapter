@@ -3,6 +3,8 @@
 Depot : [github.com/RaptorsGeek7612/erc7943-adapter](https://github.com/RaptorsGeek7612/erc7943-adapter)
 
 Expose un token ERC-3643 existant a travers l'interface ERC-7943 (uRWA), sans le redeployer.
+**Adaptateur ERC-7943 pour ERC-3643, limites documentees** : voir plus bas ce que
+T-REX ne permet pas de traduire.
 
 Ce dossier **est** un clone vendorise de [T-REX](https://github.com/TokenySolutions/T-REX)
 (l'implementation de reference ERC-3643), avec l'adaptateur ajoute dans
@@ -16,20 +18,24 @@ ERC-7943 est un denominateur commun destine aux **consommateurs** : un pool AMM,
 
 Un token ERC-3643 en production ne sera pas redeploye pour gagner une interface. L'adaptateur se place a cote, traduit les questions, et ne detient rien.
 
-## Avertissement
+## Version de la norme
 
-**ERC-7943 est un brouillon au stade Review.** Les noms de fonctions ont deja change au moins deux fois :
+**ERC-7943 est au statut Final.** L'adaptateur suit l'interface des jetons fongibles
+(`IERC7943Fungible`, identifiant `0x3edbb4c4`), sans `tokenId`. Les noms ont change
+pendant la redaction de la norme :
 
-| Version initiale | Version actuelle |
+| Version initiale | Version finale |
 |---|---|
 | `forceTransfer` | `forcedTransfer` |
 | `isTransferAllowed` | `canTransfer` |
 | `isUserAllowed` | `canSend` / `canReceive` |
 | `setFrozen` / `getFrozen` | `setFrozenTokens` / `getFrozenTokens` |
 
-**Toute la derive est concentree dans `IERC7943.sol`.** L'adaptateur ne reference que cette interface : si un nom change, un seul fichier est a corriger.
+Toute l'interface est dans `IERC7943.sol`. Texte de la norme : https://eips.ethereum.org/EIPS/eip-7943
 
-Verifie contre https://eips.ethereum.org/EIPS/eip-7943 avant tout usage.
+**La demo en ligne et l'adaptateur deploye sur Sepolia gardent l'ancienne interface**
+(`0x5abd1f73`, avec `tokenId`) jusqu'au prochain deploiement. Le code de ce dossier
+est donc en avance sur eux.
 
 ## Ce qui marche sans rien accorder
 
@@ -37,22 +43,38 @@ Les fonctions de **lecture** sont entierement deleguees au token, a son registre
 
 | ERC-7943 | Traduction ERC-3643 |
 |---|---|
-| `canSend(from, 0, amount)` | pause, `isFrozen`, `isVerified`, solde libre |
-| `canReceive(to, 0, amount)` | pause, `isFrozen`, `isVerified` |
-| `canTransfer(...)` | les deux ci-dessus + `compliance.canTransfer` |
-| `getFrozenTokens(user, 0)` | `getFrozenTokens`, ou le solde entier si l'adresse est totalement gelee |
+| `canSend(account)` | `isFrozen` |
+| `canReceive(account)` | `isFrozen`, `isVerified` |
+| `canTransfer(from, to, amount)` | les deux ci-dessus + pause, part non gelee, `compliance.canTransfer` |
+| `getFrozenTokens(account)` | `getFrozenTokens`, ou le solde entier si l'adresse est totalement gelee |
+
+**`canTransfer` ne dit pas si le solde suffit.** La norme l'interdit : sans jetons geles,
+un montant superieur au solde recoit `true`, et c'est le token qui refuse ensuite. Un
+integrateur doit donc lire aussi `balanceOf`.
+
+Si le registre d'identites ou la compliance echoue, les lectures repondent `false` au
+lieu de revert. Elles echouent quand meme si le token lui-meme echoue, ou si une
+reponse est mal formee.
 
 ## Ce qui exige le role d'agent
 
-`forcedTransfer` et `setFrozenTokens` necessitent que **cet adaptateur porte le role d'agent sur le token**. Tant que le role n'est pas accorde, les ecritures revert — volontairement.
+`forcedTransfer` et `setFrozenTokens` necessitent que **cet adaptateur porte le role d'agent sur le token**, et que **l'appelant soit lui-meme agent du token**. Tant que le role n'est pas accorde, les ecritures revert — volontairement.
 
 L'adaptateur n'ajoute **pas** sa propre couche de roles.
 
-## Trois divergences assumees
+`forcedTransfer` fonctionne aussi pendant une pause, refuse un destinataire gele ou non
+verifie (`ERC7943CannotReceive`), et publie `Frozen` avant le transfert s'il doit
+entamer des jetons geles.
 
-1. **`tokenId` doit valoir 0.** ERC-3643 est purement fongible.
+## Divergences et limites
+
+1. **On ne peut pas geler plus que le solde.** La norme l'exige, T-REX le refuse (`Amount exceeds available balance`). L'adaptateur ne le contourne pas : il faudrait tenir une seconde comptabilite.
 2. **`setFrozenTokens` ecrase**, alors qu'ERC-3643 gele et degele de facon incrementale. L'adaptateur calcule le delta.
-3. **Le gel total d'une adresse n'existe pas dans ERC-7943.** `getFrozenTokens` renvoie le solde entier quand l'adresse est integralement gelee.
+3. **Le gel total d'une adresse n'existe pas dans ERC-7943.** `getFrozenTokens` renvoie le solde entier quand l'adresse est integralement gelee, et `setFrozenTokens` y est refuse (`AccountFullyFrozen`).
+4. **`canSend` ne verifie pas l'identite de l'expediteur**, parce que T-REX ne la verifie pas non plus lors d'un transfert : l'adaptateur repond ce que le token fait reellement.
+5. **Un gel ou un transfert force fait directement sur le token** n'emet pas les evenements de l'adaptateur. Pour un historique complet, suivre aussi ceux du token.
+6. **`canTransfer` ne regarde pas les autorisations `approve`.** Pour un `transferFrom`, lire aussi `allowance` sur le token.
+7. **`setFrozenTokens` remplace la valeur en place.** Si deux agents agissent en meme temps, la derniere transaction l'emporte : relire `getFrozenTokens` avant d'ecrire.
 
 ## Versions de compilateur
 
@@ -139,27 +161,31 @@ Le detail complet (registres, compliance, autorites) est dans
 le frontend, colle l'adresse de l'adaptateur dans la console (ou renseigne
 `NEXT_PUBLIC_DEFAULT_ADAPTER_ADDRESS` dans `frontend/.env.local`).
 
-## interfaceId mesure
+## interfaceId
 
-Le contrat calcule `type(IERC7943).interfaceId` a partir de l'interface declaree
-dans `IERC7943.sol`. Pour la version d'interface de ce depot, la valeur est :
+Le contrat calcule `type(IERC7943Fungible).interfaceId` a partir de l'interface
+declaree dans `IERC7943.sol`. Un test le compare a la valeur publiee par la norme :
 
 ```
-0x5abd1f73
+0x3edbb4c4
 ```
 
-**Si l'EIP final annonce une autre valeur, c'est que les signatures ont bouge**
-— corrige `IERC7943.sol` et recalcule, ne code jamais la constante en dur.
+Si ce test echoue, les signatures de `IERC7943.sol` sont fausses : c'est
+l'interface qu'il faut corriger, pas le test.
+
+Repondre `true` a cet identifiant veut dire que les fonctions existent, pas que
+toutes les exigences de la norme sont tenues : voir « Divergences et limites ».
 
 ## Etat
 
 - **Compile** avec solc 0.8.35 (adaptateur) contre le vrai depot T-REX en solc 0.8.17.
-- **15 tests passent** contre un vrai token T-REX, pas une doublure.
-- **7 proprietes de fuzzing passent** (256 runs chacune) contre un mock
+- **31 tests passent** contre un vrai token T-REX, pas une doublure.
+- **9 proprietes de fuzzing passent** (256 runs chacune) contre un mock
   controlable — voir `test/foundry/`.
 - Couvert : lecture deleguee, pause, gel total et partiel, refus d'ecriture sans
-  le role d'agent, transfert force, traduction de `setFrozenTokens` dans les deux
-  sens et sans changement, refus de tout `tokenId` non nul, introspection.
+  le role d'agent ou par un tiers, transfert force et ordre des evenements,
+  traduction de `setFrozenTokens` dans les deux sens et sans changement, registre
+  ou compliance en panne, accord entre `canTransfer` et le token, introspection.
 - Non couvert : le comportement face a un token ERC-3643 d'une autre version que
   celle du depot canonique.
 - **Audit automatise realise** (Slither, Aderyn, Semgrep, forge lint, fuzzing) —

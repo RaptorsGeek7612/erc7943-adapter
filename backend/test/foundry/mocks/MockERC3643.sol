@@ -5,7 +5,8 @@ pragma solidity 0.8.35;
 ///      lourdeur d'une vraie suite T-REX. Les tests Hardhat (test/adapters/)
 ///      restent la reference contre un vrai token ; ce mock ne sert qu'a
 ///      exercer des combinaisons de valeurs que la fixture T-REX ne couvre
-///      pas facilement (soldes/gels aux bornes de uint256, etc.).
+///      pas facilement (soldes/gels aux bornes de uint256, registre ou
+///      compliance en panne, etc.).
 contract MockERC3643 {
     mapping(address => uint256) public balanceOf;
     mapping(address => uint256) public getFrozenTokens;
@@ -19,6 +20,8 @@ contract MockERC3643 {
 
     bool public forcedTransferReturn = true;
     bool public complianceCanTransferReturn = true;
+    bool public registryReverts;
+    bool public complianceReverts;
 
     constructor() {
         identityRegistry = address(new MockIdentityRegistry(this));
@@ -57,6 +60,22 @@ contract MockERC3643 {
         complianceCanTransferReturn = value;
     }
 
+    function setRegistryReverts(bool value) external {
+        registryReverts = value;
+    }
+
+    function setComplianceReverts(bool value) external {
+        complianceReverts = value;
+    }
+
+    function setIdentityRegistry(address registry) external {
+        identityRegistry = registry;
+    }
+
+    function setCompliance(address newCompliance) external {
+        compliance = newCompliance;
+    }
+
     function freezePartialTokens(address account, uint256 amount) external {
         getFrozenTokens[account] += amount;
     }
@@ -65,6 +84,8 @@ contract MockERC3643 {
         getFrozenTokens[account] -= amount;
     }
 
+    /// @dev Contrairement a T-REX, ce mock ne degele rien tout seul : si
+    ///      l'adaptateur oublie de degeler, le test de fuzzing le voit.
     function forcedTransfer(address from, address to, uint256 amount) external returns (bool) {
         if (!forcedTransferReturn) return false;
         balanceOf[from] -= amount;
@@ -81,6 +102,7 @@ contract MockIdentityRegistry {
     }
 
     function isVerified(address account) external view returns (bool) {
+        require(!token.registryReverts(), "registre en panne");
         return token.verified(account);
     }
 }
@@ -93,6 +115,7 @@ contract MockCompliance {
     }
 
     function canTransfer(address, address, uint256) external view returns (bool) {
+        require(!token.complianceReverts(), "compliance en panne");
         return token.complianceCanTransferReturn();
     }
 }
