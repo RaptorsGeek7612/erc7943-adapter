@@ -6,10 +6,10 @@ on:
     paths:
       - "backend/**"
       - ".github/workflows/backend.yml"
+  # Pas de filtre de chemins ici : ces controles sont prevus pour etre obligatoires
+  # sur main. Filtres, ils resteraient en attente et bloqueraient une PR qui ne
+  # touche pas backend/.
   pull_request:
-    paths:
-      - "backend/**"
-      - ".github/workflows/backend.yml"
 
 defaults:
   run:
