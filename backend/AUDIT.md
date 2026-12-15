@@ -6,14 +6,19 @@ de sa triage manuelle. Aucun cabinet d'audit externe n'a revu ce code.
 **Ne pas deployer sur mainnet avec des actifs reels sur la seule base de ce
 document** — voir [docs/guide-institutions.md](../docs/guide-institutions.md#5-etat-du-brouillon-erc7943-et-surface-de-risque).
 
-Perimetre : `contracts/adapters/ERC7943Adapter.sol` et `IERC7943.sol`
-(~140 lignes). La suite T-REX vendorisee (`contracts/` hors `adapters/`)
+Perimetre : `contracts/adapters/ERC7943Adapter.sol` et `IERC7943.sol`.
+La suite T-REX vendorisee (`contracts/` hors `adapters/`)
 n'est pas dans le perimetre — c'est le code de reference Tokeny, deja
 audite separement (voir `backend/README.TREX.md`).
 
 Date : 2026-09-19. Commit : voir `git log -1 -- contracts/adapters/`.
 
 Mise a jour : 2026-12-13 (T2 : controle de l'appelant sur les ecritures, voir le finding 6).
+
+Mise a jour : 2026-12-15 (T3 : version finale d'ERC-7943, voir le finding 7). Slither et le
+fuzzing Foundry ont ete relances sur ce code. **Aderyn, Semgrep et `forge lint` ne l'ont pas
+ete** : leurs resultats ci-dessous datent de la version du 2026-09-19. Les extraits de code
+des findings 1 a 5 montrent aussi l'interface de l'epoque, avec `tokenId`.
 
 ## Outils executes
 
@@ -23,7 +28,7 @@ Mise a jour : 2026-12-13 (T2 : controle de l'appelant sur les ecritures, voir le
 | [Aderyn](https://github.com/Cyfrin/aderyn) 0.6.8 | Analyse statique (AST, Rust) | 2 findings → 2 corriges |
 | [Semgrep](https://semgrep.dev) `p/smart-contracts` | Pattern-matching (post-mortems DeFi) | 0 finding de securite, 3 notes de gas |
 | `forge lint` (Foundry) | Analyse statique (style/securite) | 0 a `high`/`med`, 7 notes de style |
-| Foundry fuzzing (natif) | Property-based testing | 8 proprietes, 256 runs chacune, 0 echec |
+| Foundry fuzzing (natif) | Property-based testing | 9 proprietes, 256 runs chacune, 0 echec |
 | Certora, Halmos, Gambit | Formel / symbolique / mutation | Non executes — voir §Limites |
 
 ## Findings reels, corriges
@@ -102,12 +107,29 @@ ecriture, proprietaire non agent refuse, agent retire refuse) et par un
 test de fuzzing (`testFuzz_writes_revertForNonAgentCaller`, 256 runs).
 Chacun de ces tests echoue sur l'ancien code.
 
+### 7. `canSend` plus strict que le token (revue manuelle, corrige le 15/12/2026)
+
+**Avant** : `canSend` exigeait une identite verifiee de l'expediteur. Or
+`Token.transfer` ne verifie que le destinataire : un porteur dont
+l'identite n'est plus valide pouvait transferer alors que l'adaptateur
+repondait `false`.
+
+**Apres** : `canSend` ne regarde que le gel total de l'adresse. Le meme
+changement a aligne l'adaptateur sur le texte final : `canSend` et
+`canReceive` ne dependent plus ni de la pause ni du montant, un transfert
+force vers un destinataire gele est refuse, et `Frozen` est publie avant le
+transfert quand il entame des jetons geles.
+
+Couvert par un test qui compare, sur neuf scenarios, la reponse de
+`canTransfer` et le comportement du vrai token.
+
 ## Findings acceptes (documentes, non corriges)
 
-### Reentrancy-events (Slither, 2 instances)
+### Reentrancy-events (Slither, 3 fonctions)
 
-`forcedTransfer` et `setFrozenTokens` emettent leur evenement **apres**
-l'appel externe au token. Slither le signale par principe (un ordre
+`forcedTransfer`, `setFrozenTokens` et la fonction interne
+`_unfreezeBeforeForcedTransfer` emettent un evenement **apres** un
+appel externe au token. Slither le signale par principe (un ordre
 d'evenements pourrait etre perturbe par une reentrance). Accepte parce
 que :
 
@@ -122,26 +144,24 @@ que :
   compromis, c'est une rupture de confiance qui prexiste a l'adaptateur
   (meme risque que d'utiliser directement ce token sans passer par
   l'adaptateur).
-- Les deux lignes sont exemptees une par une dans le code
+- Les quatre `emit` concernes sont exemptes un par un dans le code
   (`// slither-disable-next-line reentrancy-events` juste avant chaque
   `emit`). Une nouvelle instance dans une autre fonction fera de nouveau
   echouer le job Slither. Attention : Slither regroupe les evenements
   d'une meme fonction en un seul resultat, donc un nouvel appel externe
-  ou un nouvel `emit` ajoute dans `setFrozenTokens` ou `forcedTransfer`
-  serait masque par l'exemption : toute modification de ces deux
-  fonctions doit etre relue a la main au regard de ce finding.
+  ou un nouvel `emit` ajoute dans l'une de ces trois fonctions serait
+  masque par l'exemption : toute modification de ces fonctions doit etre
+  relue a la main au regard de ce finding.
 
-### Erreurs `ERC7943Cannot*` declarees mais non levees (Aderyn `L-1`, 4 instances restantes)
+### Erreurs `ERC7943Cannot*` declarees mais non levees (Aderyn `L-1`, 3 instances restantes)
 
-`IERC7943.sol` declare quatre erreurs (`ERC7943CannotSend`,
-`ERC7943CannotReceive`, `ERC7943CannotTransfer`,
-`ERC7943InsufficientUnfrozenBalance`) que cette implementation ne leve
-jamais — l'adaptateur choisit de **renvoyer** `false`/`true` plutot que de
-reverter avec une erreur riche pour les fonctions de lecture. Ces erreurs
-restent declarees dans l'interface parce qu'elles font partie de la
-surface du brouillon ERC-7943 (voir `IERC7943.sol`, qui doit rester fidele
-au standard pour qu'un seul fichier absorbe toute sa derive — voir README).
-Les retirer romprait cette garantie pour un gain nul.
+`IERC7943.sol` declare quatre erreurs. `ERC7943CannotReceive` est levee
+depuis T3 par `forcedTransfer`. Les trois autres (`ERC7943CannotSend`,
+`ERC7943CannotTransfer`, `ERC7943InsufficientUnfrozenBalance`) ne le sont
+jamais : les lectures **renvoient** `false`/`true`, comme la norme l'exige,
+et les transferts ordinaires passent par le token, qui a ses propres
+messages. Ces erreurs restent declarees parce qu'elles font partie de
+l'interface finale d'ERC-7943.
 
 ### Notes de style `forge lint` (7 instances, severite `note`)
 
@@ -149,17 +169,17 @@ Les retirer romprait cette garantie pour un gain nul.
   deja utilise comme nom d'API public dans le frontend et les tests
   (`adapter.token()`). Renommer casserait la coherence pour un gain de
   style seul.
-- `multi-contract-file` (x4) : les quatre interfaces minimales
-  (`IERC165`, `IERC3643Minimal`, `IIdentityRegistryMinimal`,
-  `IComplianceMinimal`) sont **deliberement** colocalisees dans
-  `ERC7943Adapter.sol` — c'est la raison d'etre du "sans dependance
+- `multi-contract-file` (x4) : les interfaces minimales
+  (`IERC3643Minimal`, `IIdentityRegistryMinimal`, `IComplianceMinimal`,
+  et `IERC165`, placee dans `IERC7943.sol` depuis T3) sont
+  **deliberement** colocalisees dans les deux fichiers de l'adaptateur — c'est la raison d'etre du "sans dependance
   externe, deux fichiers" documentee des l'en-tete du contrat. Les
   separer contredirait ce choix de conception explicite.
 
 ## Layer 2 — Fuzzing (Foundry)
 
 `test/foundry/ERC7943Adapter.fuzz.t.sol` (mock `IERC3643Minimal`
-controlable, `test/foundry/mocks/MockERC3643.sol`) — complement aux 19
+controlable, `test/foundry/mocks/MockERC3643.sol`) — complement aux 31
 tests deterministes de `test/adapters/erc7943.test.ts` (qui restent la
 reference, executes contre un **vrai** token T-REX). Le fuzzing explore
 des combinaisons de valeurs (bornes de `uint256`, sequences aleatoires)
@@ -167,11 +187,12 @@ qu'une fixture fixe ne couvre pas :
 
 | Propriete testee | Runs | Resultat |
 |---|---|---|
-| `canSend` ne sous-flow jamais (`balance`/`frozen` a n'importe quelle valeur) | 256 | ✅ |
-| `canSend` renvoie toujours `false` sur pause/gel/non-verifie, jamais un revert | 256 | ✅ |
+| `canTransfer` ne sous-flow jamais et reflete la part libre (`balance`/`frozen` a n'importe quelle valeur) | 256 | ✅ |
+| `canTransfer` renvoie toujours `false` sur pause, gel total, destinataire non verifie ou refus de la compliance | 256 | ✅ |
 | `setFrozenTokens` traduit toute paire (current, target) en delta exact | 256 | ✅ |
 | `setFrozenTokens` ne produit aucun effet si la cible est deja atteinte | 256 | ✅ |
-| Tout `tokenId != 0` revert sur les 6 fonctions (lecture + ecriture) | 256 | ✅ |
+| Les lectures renvoient `false` sans revert si le registre ou la compliance echoue ou n'a pas de code | 256 | ✅ |
+| Un transfert force degele exactement la part necessaire | 256 | ✅ |
 | `getFrozenTokens` renvoie le solde entier si l'adresse est totalement gelee | 256 | ✅ |
 | `forcedTransfer` revert si le token sous-jacent renvoie `false` (regression du finding n1) | 256 | ✅ |
 | Seul un agent du token peut ecrire : tout autre appelant revert avec `CallerNotTokenAgent` sur `setFrozenTokens` et `forcedTransfer` | 256 | ✅ |
@@ -203,6 +224,13 @@ forge test --match-path "test/foundry/*"
   (Hacken, voir `backend/README.TREX.md`) date de la version 4.x du
   depot Tokeny ; toute modification locale de ces fichiers sortirait du
   perimetre couvert par cet audit-la.
+- **Gel superieur au solde impossible.** ERC-7943 l'exige, T-REX le refuse :
+  l'adaptateur repond a l'identifiant `0x3edbb4c4`, mais ne peut pas tenir
+  cette exigence (voir README, « Divergences et limites »).
+- **Reponses mal formees non absorbees.** Un registre ou une compliance qui
+  repond par des donnees illisibles fait echouer la lecture, alors que la
+  norme interdit aux lectures de revert. Le token serait lui aussi bloque
+  dans ce cas.
 - **Restrictions par agent de T-REX non refletees.** `onlyTokenAgent`
   s'appuie sur `isAgent`, qui dit seulement si une adresse est agent.
   Selon la version de T-REX, un token peut restreindre ce que chaque

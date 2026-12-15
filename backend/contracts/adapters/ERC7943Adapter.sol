@@ -44,10 +44,11 @@ interface IComplianceMinimal {
  *
  *   LECTURE   entièrement déléguée au token, à son registre d'identités et à
  *             sa compliance. Aucun état dupliqué, donc aucune divergence
- *             possible entre l'adaptateur et la vérité on-chain. Les lectures
- *             ne reviennent jamais en erreur (la norme l'interdit) : un
- *             registre ou une compliance qui échoue, ou qui n'a pas de code,
- *             donne « faux ».
+ *             possible entre l'adaptateur et la vérité on-chain. La norme
+ *             interdit aux lectures de revert : un registre ou une compliance
+ *             qui échoue, ou qui n'a pas de code, donne « faux ». Limite : si
+ *             le token lui-même échoue, ou si l'un d'eux répond par des
+ *             données mal formées, la lecture échoue aussi.
  *
  *   ÉCRITURE  `forcedTransfer` et `setFrozenTokens` exigent deux conditions :
  *             l'appelant doit être agent du token (`token.isAgent`), et CET
