@@ -5,13 +5,15 @@
 // Maximum de trous admis. Un nombre de trous ne se dilue pas quand le code grandit, contrairement à un
 // pourcentage. Ne pas augmenter ces nombres pour faire passer le contrôle : écrire le test manquant.
 //
-// Les trous admis, tous impossibles face à un vrai token T-REX et testés dans Foundry contre le mock :
-//  - forcedTransfer qui renvoie false : T-REX revert toujours, il ne renvoie jamais false.
-//  - compliance sans code : setCompliance appelle bindToken et échouerait.
-//  - compliance qui échoue : aucun contrat du dépôt ne le permet simplement.
+// Les trous admis, tous testés dans Foundry contre le mock :
+//  - forcedTransfer qui renvoie false (1 branche) : impossible avec T-REX, qui revert toujours.
+//  - compliance sans code (1 branche, 1 instruction) : impossible avec T-REX, setCompliance appelle
+//    bindToken et échouerait.
+//  - compliance qui échoue (1 ligne, 1 instruction) : possible avec une compliance sur mesure, mais
+//    aucun contrat du dépôt ne permet de le provoquer simplement.
 const MAX_UNCOVERED = {
   lines: 1,
-  statements: 3,
+  statements: 2,
   branches: 2,
   functions: 0,
 };
@@ -97,6 +99,11 @@ const measures = [
 ];
 
 console.log(`\nCouverture de ${ADAPTER} (tests contre un vrai token T-REX)`);
+const empty = measures.filter(({ total }) => total === 0).map(({ name }) => name);
+if (empty.length > 0) {
+  fail(`aucune mesure pour : ${empty.join(', ')}. Un rapport vide ne prouve rien.`);
+}
+
 let exceeded = false;
 for (const { name, key: maxKey, total, missed } of measures) {
   const max = MAX_UNCOVERED[maxKey];

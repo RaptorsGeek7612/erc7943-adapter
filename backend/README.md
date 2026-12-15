@@ -109,7 +109,8 @@ pnpm run coverage:adapter
 La commande echoue si le nombre de lignes, instructions, branches ou fonctions
 non couvertes depasse le maximum admis, ecrit en tete de
 `scripts/check-adapter-coverage.js` (chaque trou admis y est explique). La CI
-l'execute a chaque PR. Chiffres de couverture : a confirmer par la CI.
+l'execute a chaque PR qui touche `backend/`. Chiffres et limites : voir
+« Couverture » dans [AUDIT.md](./AUDIT.md).
 
 ## Deploiement sur Sepolia
 

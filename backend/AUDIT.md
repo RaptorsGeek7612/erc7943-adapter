@@ -209,16 +209,28 @@ forge test --match-path "test/foundry/*"
 `pnpm run coverage:adapter` mesure `contracts/adapters/` seul, avec les 33 tests
 contre le vrai token T-REX, puis `scripts/check-adapter-coverage.js` compare le
 rapport a un nombre maximal de trous admis (lignes, instructions, branches,
-fonctions). La CI le fait echouer si ce nombre est depasse. Chiffres : a confirmer par la CI.
+fonctions). La CI echoue si ce nombre est depasse.
 
-Trous admis, tous impossibles face a T-REX et testes dans Foundry contre le mock :
+Mesure du 2026-12-15 : 50 lignes sur 51, 55 instructions sur 57, 46 branches
+sur 48, 13 fonctions sur 13.
 
-- `forcedTransfer` dont le token renvoie `false` : T-REX revert toujours.
-- Compliance sans code : `setCompliance` appelle `bindToken` et echouerait.
-- Compliance qui echoue : aucun contrat du depot ne le permet simplement.
+Trous admis, tous testes dans Foundry contre le mock :
+
+- `forcedTransfer` dont le token renvoie `false` (1 branche) : impossible avec
+  T-REX, qui revert toujours.
+- Compliance sans code (1 branche, 1 instruction) : impossible avec T-REX,
+  `setCompliance` appelle `bindToken` et echouerait.
+- Compliance qui echoue (1 ligne, 1 instruction) : possible avec une compliance
+  sur mesure, mais aucun contrat du depot ne permet de le provoquer simplement.
+
+Le controle compte les trous, il ne verifie pas lesquels : en combler un et en
+ouvrir un autre passerait. La liste des trous s'affiche dans le journal de la CI.
 
 Ce que la couverture ne prouve pas : qu'une ligne soit executee ne dit pas que
 le test verifie le bon resultat. Un test faux couvre autant qu'un test juste.
+Pour cette raison, dix modifications volontairement fautives du contrat ont
+aussi ete essayees a la main lors de T3 : les tests les ont toutes detectees.
+Ce controle-la n'est pas dans la CI.
 
 Foundry compte autrement (mock, autre instrumentation) : ne pas comparer ses
 pourcentages a ceux de Hardhat, ni les additionner.
