@@ -1,89 +1,75 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.35;
 
+/// @dev IERC165 déclaré localement : une seule fonction, et l'adaptateur
+///      reste un projet sans dépendance externe.
+interface IERC165 {
+    function supportsInterface(bytes4 interfaceId) external view returns (bool);
+}
+
 /**
  * ============================================================================
- *  ⚠️  ERC-7943 EST UN BROUILLON AU STADE *REVIEW*
+ *  ERC-7943 : statut FINAL, interface pour les jetons FONGIBLES
  * ============================================================================
  *
- *  Les noms de fonctions de cette proposition ont déjà changé au moins deux
- *  fois publiquement :
+ *  Source : ethereum/ERCs, ERCS/erc-7943.md (statut Final).
+ *  Identifiant ERC-165 attendu : 0x3edbb4c4. Le test I1 le compare à la
+ *  constante écrite en dur : si cet identifiant diffère, les signatures
+ *  ci-dessous sont fausses, et c'est ce fichier qu'il faut corriger.
  *
- *    version initiale   forceTransfer, setFrozen, getFrozen,
- *                       isUserAllowed, isTransferAllowed
- *    version actuelle   forcedTransfer, setFrozenTokens, getFrozenTokens,
- *                       canSend, canReceive, canTransfer
+ *  Historique des noms (version initiale -> version finale) :
  *
- *  Le renommage de `forceTransfer` en `forcedTransfer` et de
- *  `isTransferAllowed` en `canTransfer` est explicitement motivé par la
- *  compatibilité ascendante avec ERC-3643 — ce qui est une bonne nouvelle
- *  pour cet adaptateur.
+ *    forceTransfer       -> forcedTransfer
+ *    setFrozen           -> setFrozenTokens
+ *    getFrozen           -> getFrozenTokens
+ *    isUserAllowed       -> canSend / canReceive
+ *    isTransferAllowed   -> canTransfer
  *
- *  AVANT TOUT USAGE : compare ce fichier à https://eips.ethereum.org/EIPS/eip-7943
- *  Les signatures exactes, l'interfaceId ERC-165 et la forme des erreurs
- *  peuvent encore bouger.
+ *  La version finale n'a plus de `tokenId` pour les jetons fongibles : le
+ *  ERC-20 et le ERC-3643 se branchent directement. Les variantes multi-jetons
+ *  (ERC-1155) et non fongibles (ERC-721) ont leurs propres interfaces, que cet
+ *  adaptateur ne porte pas.
  *
  *  TOUTE la dérive du standard est concentrée ici. L'adaptateur ne référence
  *  que cette interface : si un nom change, un seul fichier est à corriger.
- *  C'est la raison d'être de ce découpage.
  * ============================================================================
- *
- *  Conventions de la proposition pour les jetons fongibles :
- *    tokenId = 0        pour un ERC-20
- *    amount  = 1        pour un ERC-721
  */
-interface IERC7943 {
+interface IERC7943Fungible is IERC165 {
 
     /// @notice Signale un transfert exécuté sans consentement du porteur.
-    event ForcedTransfer(
-        address indexed from,
-        address indexed to,
-        uint256 indexed tokenId,
-        uint256 amount
-    );
+    event ForcedTransfer(address indexed from, address indexed to, uint256 amount);
 
     /// @notice Signale un changement de quantité gelée.
-    event Frozen(address indexed user, uint256 indexed tokenId, uint256 amount);
+    event Frozen(address indexed account, uint256 amount);
 
-    error ERC7943CannotSend(address from, uint256 tokenId, uint256 amount);
-    error ERC7943CannotReceive(address to, uint256 tokenId, uint256 amount);
-    error ERC7943CannotTransfer(address from, address to, uint256 tokenId, uint256 amount);
-    error ERC7943InsufficientUnfrozenBalance(
-        address user,
-        uint256 tokenId,
-        uint256 amount,
-        uint256 unfrozen
-    );
-
-    /// @notice Le compte peut-il émettre ce montant.
-    function canSend(address from, uint256 tokenId, uint256 amount)
-        external
-        view
-        returns (bool);
-
-    /// @notice Le compte peut-il recevoir ce montant.
-    function canReceive(address to, uint256 tokenId, uint256 amount)
-        external
-        view
-        returns (bool);
-
-    /// @notice Le transfert complet est-il autorisé, règles de conformité incluses.
-    function canTransfer(address from, address to, uint256 tokenId, uint256 amount)
-        external
-        view
-        returns (bool);
-
-    /// @notice Quantité gelée, non transférable.
-    function getFrozenTokens(address user, uint256 tokenId)
-        external
-        view
-        returns (uint256);
-
-    /// @notice Fixe la quantité gelée. Écrase la valeur précédente.
-    /// @dev Accès restreint. La proposition n'impose pas de modèle de rôles.
-    function setFrozenTokens(address user, uint256 tokenId, uint256 amount) external;
+    error ERC7943CannotSend(address account);
+    error ERC7943CannotReceive(address account);
+    error ERC7943CannotTransfer(address from, address to, uint256 amount);
+    error ERC7943InsufficientUnfrozenBalance(address account, uint256 amount, uint256 unfrozen);
 
     /// @notice Transfert exécuté par une autorité, sans consentement du porteur.
-    function forcedTransfer(address from, address to, uint256 tokenId, uint256 amount)
-        external;
+    function forcedTransfer(address from, address to, uint256 amount)
+        external
+        returns (bool result);
+
+    /// @notice Fixe la quantité gelée. Écrase la valeur précédente.
+    /// @dev Accès restreint. La norme n'impose pas de modèle de rôles.
+    function setFrozenTokens(address account, uint256 amount)
+        external
+        returns (bool result);
+
+    /// @notice Le compte peut-il émettre des jetons.
+    function canSend(address account) external view returns (bool allowed);
+
+    /// @notice Le compte peut-il recevoir des jetons.
+    function canReceive(address account) external view returns (bool allowed);
+
+    /// @notice Quantité gelée, non transférable.
+    function getFrozenTokens(address account) external view returns (uint256 amount);
+
+    /// @notice Le transfert complet est-il autorisé, règles de conformité incluses.
+    function canTransfer(address from, address to, uint256 amount)
+        external
+        view
+        returns (bool allowed);
 }
