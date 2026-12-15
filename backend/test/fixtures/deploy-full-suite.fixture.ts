@@ -261,11 +261,6 @@ export async function deploySuiteWithModuleComplianceBoundToWallet() {
   const compliance = await ethers.deployContract('ModularCompliance');
   await compliance.init();
 
-  const complianceModuleA = await ethers.deployContract('CountryAllowModule');
-  await compliance.addModule(complianceModuleA.address);
-  const complianceModuleB = await ethers.deployContract('CountryAllowModule');
-  await compliance.addModule(complianceModuleB.address);
-
   await compliance.bindToken(context.accounts.charlieWallet.address);
 
   return {
@@ -273,8 +268,6 @@ export async function deploySuiteWithModuleComplianceBoundToWallet() {
     suite: {
       ...context.suite,
       compliance,
-      complianceModuleA,
-      complianceModuleB,
     },
   };
 }

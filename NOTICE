@@ -1,0 +1,61 @@
+backend/ is a modified copy of T-REX 4.1.6
+(https://github.com/TokenySolutions/T-REX, tag 4.1.6,
+commit a09cfd38aa257d56db7ff9c90f30e65f125a141b).
+Copyright (C) 2021-2023, Tokeny sàrl (see the header of each file).
+It is distributed here under the GNU General Public License, version 3 or (at
+your option) any later version. Full text: backend/LICENSE.md.
+
+Modifications by Olivier Gillardot, as of 2026-12-15:
+
+Added:
+- the ERC-7943 adapter and its interface (backend/contracts/adapters/)
+- tests (backend/test/adapters/erc7943.test.ts, backend/test/foundry/) and a
+  Foundry configuration (backend/foundry.toml)
+- forge-std (backend/lib/forge-std/)
+- a Sepolia deployment script (backend/scripts/deploy-sepolia.ts), its output
+  (backend/deployments/sepolia.json) and backend/.env.example
+- backend/AUDIT.md
+- backend/README.TREX.md, a copy of the T-REX README
+
+Changed:
+- backend/README.md, rewritten for this project
+- backend/hardhat.config.ts: plugins imported one by one, Sepolia network,
+  Etherscan settings, second Solidity compiler (0.8.35)
+- backend/package.json: name, version, description, scripts, dependencies;
+  npm replaced by pnpm (package-lock.json replaced by pnpm-lock.yaml)
+- backend/.gitignore and backend/.github/workflows/push_checking.yml
+- backend/index.js, backend/index.d.ts, backend/test/compliance.test.ts,
+  backend/test/factory.test.ts, backend/test/token/token-transfer.test.ts and
+  backend/test/fixtures/deploy-full-suite.fixture.ts, adapted to the removals
+  below
+
+Removed:
+- 11 compliance modules carrying a CC BY-NC 4.0 notice: ConditionalTransfer,
+  CountryAllow, CountryRestrict, ExchangeMonthlyLimits, MaxBalance,
+  SupplyLimit, TimeExchangeLimits, TimeTransfersLimits,
+  TokenListingRestrictions, TransferFees, TransferRestrict
+- backend/contracts/_testContracts/TestUpgradedCountryAllowModule.sol and
+  backend/test/compliances/
+- the husky hooks (backend/.husky/)
+
+The other T-REX contracts are unchanged.
+
+Licensing:
+- Files listed as MIT in LICENSE keep that license.
+- backend/lib/forge-std/ is under MIT or Apache-2.0 (see its own license
+  files).
+- Any other file or directory that carries its own license notice or license
+  file remains under that license.
+- All other code in backend/, including backend/test/adapters/erc7943.test.ts
+  and backend/scripts/deploy-sepolia.ts, is under the GNU General Public
+  License, version 3 or (at your option) any later version.
+- The MIT-licensed files are GPL-compatible. Where they are conveyed together
+  with, or combined into a work based on, the GPL-covered T-REX code, that work
+  as a whole is conveyed under the GNU General Public License, version 3 or (at
+  your option) any later version. The MIT terms continue to apply to those
+  files when used on their own.
+- No license has been granted yet for frontend/ and docs/; all rights are
+  reserved by the author until one is chosen, except for any part derived from
+  backend/ (for example copied T-REX code or generated ABIs), which remains
+  under the GNU General Public License, version 3 or (at your option) any later
+  version.

@@ -168,4 +168,4 @@ dans `IERC7943.sol`. Pour la version d'interface de ce depot, la valeur est :
 
 ## Licence
 
-Adaptateur : MIT. Suite T-REX vendorisee : voir [LICENSE.md](./LICENSE.md) (GPL-3.0).
+Adaptateur : MIT. Suite T-REX vendorisee : voir [LICENSE.md](./LICENSE.md) (GPL-3.0). Voir aussi [NOTICE](../NOTICE).

@@ -162,83 +162,6 @@ describe('ModularCompliance', () => {
           await expect(compliance.addModule(ethers.constants.AddressZero)).to.be.revertedWith('invalid argument - zero address');
         });
       });
-
-      describe('when module address is already bound', () => {
-        it('should revert', async () => {
-          const {
-            suite: { compliance },
-          } = await loadFixture(deploySuiteWithModularCompliancesFixture);
-
-          const module = await ethers.deployContract('CountryAllowModule');
-          await compliance.addModule(module.address);
-
-          await expect(compliance.addModule(module.address)).to.be.revertedWith('module already bound');
-        });
-      });
-
-      describe('when module is not plug & play', () => {
-        describe('when compliance is not suitable for binding to the module', () => {
-          it('should revert', async () => {
-            const {
-              accounts,
-              suite: { compliance, token },
-            } = await loadFixture(deploySuiteWithModularCompliancesFixture);
-            await compliance.connect(accounts.deployer).bindToken(token.address);
-
-            const module = await ethers.deployContract('MaxBalanceModule');
-            await expect(compliance.addModule(module.address)).to.be.revertedWith('compliance is not suitable for binding to the module');
-          });
-        });
-
-        describe('when compliance is suitable for binding to the module', () => {
-          it('should revert', async () => {
-            const {
-              accounts,
-              suite: { compliance, token },
-            } = await loadFixture(deploySuiteWithModularCompliancesFixture);
-
-            await compliance.connect(accounts.deployer).bindToken(token.address);
-            await token.connect(accounts.tokenAgent).burn(accounts.aliceWallet.address, 1000);
-            await token.connect(accounts.tokenAgent).burn(accounts.bobWallet.address, 500);
-
-            const module = await ethers.deployContract('MaxBalanceModule');
-            const tx = await compliance.addModule(module.address);
-
-            await expect(tx).to.emit(compliance, 'ModuleAdded').withArgs(module.address);
-            await expect(compliance.getModules()).to.eventually.deep.eq([module.address]);
-          });
-        });
-      });
-
-      describe('when module is plug & play', () => {
-        it('should add the module', async () => {
-          const {
-            suite: { compliance },
-          } = await loadFixture(deploySuiteWithModularCompliancesFixture);
-
-          const module = await ethers.deployContract('CountryAllowModule');
-          const tx = await compliance.addModule(module.address);
-
-          await expect(tx).to.emit(compliance, 'ModuleAdded').withArgs(module.address);
-          await expect(compliance.getModules()).to.eventually.deep.eq([module.address]);
-        });
-      });
-
-      describe('when attempting to bind a 25th module', () => {
-        it('should revert', async () => {
-          const {
-            suite: { compliance },
-          } = await loadFixture(deploySuiteWithModularCompliancesFixture);
-
-          const modules = await Promise.all(Array.from({ length: 25 }, () => ethers.deployContract('CountryAllowModule')));
-
-          await Promise.all(modules.map((module) => compliance.addModule(module.address)));
-
-          const module = await ethers.deployContract('CountryAllowModule');
-
-          await expect(compliance.addModule(module.address)).to.be.revertedWith('cannot add more than 25 modules');
-        });
-      });
     });
   });
 
@@ -273,29 +196,7 @@ describe('ModularCompliance', () => {
             suite: { compliance },
           } = await loadFixture(deploySuiteWithModularCompliancesFixture);
 
-          const module = await ethers.deployContract('CountryAllowModule');
-
-          await expect(compliance.removeModule(module.address)).to.be.revertedWith('module not bound');
-        });
-      });
-
-      describe('when module is bound', () => {
-        it('should remove the module', async () => {
-          const {
-            suite: { compliance },
-          } = await loadFixture(deploySuiteWithModularCompliancesFixture);
-
-          const module = await ethers.deployContract('CountryAllowModule');
-          await compliance.addModule(module.address);
-
-          const moduleB = await ethers.deployContract('CountryAllowModule');
-          await compliance.addModule(moduleB.address);
-
-          const tx = await compliance.removeModule(moduleB.address);
-
-          await expect(tx).to.emit(compliance, 'ModuleRemoved').withArgs(moduleB.address);
-
-          await expect(compliance.isModuleBound(moduleB.address)).to.be.eventually.false;
+          await expect(compliance.removeModule(compliance.address)).to.be.revertedWith('module not bound');
         });
       });
     });
@@ -354,17 +255,6 @@ describe('ModularCompliance', () => {
           );
         });
       });
-
-      describe('when amount is greater than zero', () => {
-        it('Should update the modules', async () => {
-          const {
-            suite: { compliance },
-            accounts: { aliceWallet, bobWallet, charlieWallet },
-          } = await loadFixture(deploySuiteWithModuleComplianceBoundToWallet);
-
-          await expect(compliance.connect(charlieWallet).transferred(aliceWallet.address, bobWallet.address, 10)).to.be.fulfilled;
-        });
-      });
     });
   });
 
@@ -406,17 +296,6 @@ describe('ModularCompliance', () => {
           await expect(compliance.connect(charlieWallet).created(bobWallet.address, 0)).to.be.revertedWith('invalid argument - no value mint');
         });
       });
-
-      describe('when amount is greater than zero', () => {
-        it('Should update the modules', async () => {
-          const {
-            suite: { compliance },
-            accounts: { bobWallet, charlieWallet },
-          } = await loadFixture(deploySuiteWithModuleComplianceBoundToWallet);
-
-          await expect(compliance.connect(charlieWallet).created(bobWallet.address, 10)).to.be.fulfilled;
-        });
-      });
     });
   });
 
@@ -456,17 +335,6 @@ describe('ModularCompliance', () => {
           } = await loadFixture(deploySuiteWithModuleComplianceBoundToWallet);
 
           await expect(compliance.connect(charlieWallet).destroyed(aliceWallet.address, 0)).to.be.revertedWith('invalid argument - no value burn');
-        });
-      });
-
-      describe('when amount is greater than zero', () => {
-        it('Should update the modules', async () => {
-          const {
-            suite: { compliance },
-            accounts: { aliceWallet, charlieWallet },
-          } = await loadFixture(deploySuiteWithModuleComplianceBoundToWallet);
-
-          await expect(compliance.connect(charlieWallet).destroyed(aliceWallet.address, 10)).to.be.fulfilled;
         });
       });
     });
