@@ -541,5 +541,56 @@ describe('ERC7943Adapter', () => {
         expect(verdict, scenario.nom).to.equal(tokenAccepts);
       }
     });
+
+    // N14 : montant nul ou supérieur au solde, l'adaptateur ne dégèle rien et ne publie aucun Frozen.
+    it('N14 : transfert forcé de montant nul ou supérieur au solde, aucun Frozen', async () => {
+      const ctx = await withAgent();
+      const { adapter, accounts, suite } = ctx;
+      const alice = accounts.aliceWallet.address;
+      const bob = accounts.bobWallet.address;
+      await suite.token.connect(accounts.tokenAgent).freezePartialTokens(alice, 100);
+
+      // Montant nul : la transaction réussit, rien n'est dégelé.
+      const tx = await adapter.connect(accounts.tokenAgent).forcedTransfer(alice, bob, 0);
+      const receipt = await tx.wait();
+      expect(logPositions(ctx, receipt, 'Frozen').adapterIndexes).to.have.lengthOf(0);
+      expect(await suite.token.getFrozenTokens(alice)).to.equal(100);
+      expect(await suite.token.balanceOf(alice)).to.equal(1000);
+      expect(await suite.token.balanceOf(bob)).to.equal(500);
+
+      // Montant supérieur au solde : c'est le token qui refuse, rien n'a bougé.
+      await expect(adapter.connect(accounts.tokenAgent).forcedTransfer(alice, bob, 1001)).to.be.revertedWith(
+        'sender balance too low',
+      );
+      expect(await suite.token.getFrozenTokens(alice)).to.equal(100);
+      expect(await suite.token.balanceOf(alice)).to.equal(1000);
+    });
+
+    // N15 : gel partiel égal à tout le solde, la part libre est nulle.
+    it('N15 : gel partiel égal à tout le solde, transfert forcé avec Frozen avant Transfer', async () => {
+      const ctx = await withAgent();
+      const { adapter, accounts, suite } = ctx;
+      const alice = accounts.aliceWallet;
+      const bob = accounts.bobWallet.address;
+      await suite.token.connect(accounts.tokenAgent).freezePartialTokens(alice.address, 1000);
+      expect(await suite.token.isFrozen(alice.address)).to.be.false;
+
+      expect(await adapter.canSend(alice.address)).to.be.true;
+      expect(await adapter.canTransfer(alice.address, bob, 1)).to.be.false;
+      await expect(suite.token.connect(alice).transfer(bob, 1)).to.be.revertedWith('Insufficient Balance');
+
+      const tx = await adapter.connect(accounts.tokenAgent).forcedTransfer(alice.address, bob, 400);
+      const receipt = await tx.wait();
+      const { adapterIndexes: frozenAt, transferIndexes } = logPositions(ctx, receipt, 'Frozen');
+      expect(frozenAt).to.have.lengthOf(1);
+      expect(transferIndexes).to.have.lengthOf(1);
+      expect(frozenAt[0]).to.be.lessThan(transferIndexes[0]);
+
+      const frozenEvent = adapter.interface.parseLog(receipt.logs[frozenAt[0]]);
+      expect(frozenEvent.args.account).to.equal(alice.address);
+      expect(frozenEvent.args.amount).to.equal(600);
+      expect(await suite.token.getFrozenTokens(alice.address)).to.equal(600);
+      expect(await suite.token.balanceOf(alice.address)).to.equal(600);
+    });
   });
 });

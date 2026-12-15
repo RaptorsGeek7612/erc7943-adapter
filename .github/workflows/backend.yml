@@ -41,6 +41,9 @@ jobs:
       - name: Test (adaptateur, contre un vrai token T-REX)
         run: pnpm run test:adapter
 
+      - name: Couverture de l'adaptateur (bloquante)
+        run: pnpm run coverage:adapter
+
   foundry:
     name: Fuzzing (Foundry)
     runs-on: ubuntu-latest
